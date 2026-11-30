@@ -25,6 +25,10 @@ const signInUrl = computed(() => `/editor/login?return=${encodeURIComponent(rout
 // leaves the page, so the draft waits in this browser and comes back after.
 const { loggedIn, user, clear: signOut } = useUserSession()
 const { data, error } = useFetch('/editor/page', { query: { path: file }, server: false })
+// An outdated translation: what changed in Czech since, shown in place of the
+// preview (EditorChanges.vue); open from the start with ?changes (EditorFiles.vue).
+const { data: changes } = useFetch('/editor/changes', { query: { path: file }, server: false, immediate: !file.value.startsWith('cs/') })
+const showChanges = ref(route.query.changes !== undefined)
 // Why a request failed, as the server said (GitHub's message): from the response
 // body, since over HTTP/2 and 3 there's no status text to read it from.
 function reason(failure: { data?: unknown, statusMessage?: string } | null | undefined) {
@@ -361,8 +365,20 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
               <md-unordered-list class="hidden" />
               <md-ordered-list class="hidden" />
             </markdown-toolbar>
-            <!-- At the foot: back to the page, proposing the change, and last the account. -->
+            <!-- At the foot: an outdated translation's Czech changes, back to the
+                 page, proposing the change, and last the account. -->
             <div class="flex flex-col gap-0.5">
+              <UButton
+                v-if="changes"
+                icon="i-lucide-file-diff"
+                :aria-label="t('editor.changes')"
+                :aria-pressed="showChanges"
+                :title="t('editor.changes')"
+                :color="showChanges ? 'warning' : 'neutral'"
+                :variant="showChanges ? 'soft' : 'ghost'"
+                :class="['size-8 justify-center', !showChanges && 'text-muted']"
+                @click="showChanges = !showChanges"
+              />
               <UButton
                 :to="pageUrl"
                 icon="i-lucide-arrow-left"
@@ -410,7 +426,11 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
             :ui="{ base: 'h-full resize-none font-mono text-sm leading-6' }"
           />
         </div>
-        <div ref="previewPane" class="relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
+        <!-- In the preview's place: only hidden, as the scrolling follows it. -->
+        <div v-if="showChanges && changes" class="min-w-0 rounded-md px-4 py-3 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
+          <EditorChanges v-bind="changes" />
+        </div>
+        <div v-show="!showChanges || !changes" ref="previewPane" class="relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
           <!-- A translation that didn't exist yet (page.get.ts). -->
           <UBadge v-if="!data.sha" :label="t('editor.newFile')" color="warning" variant="subtle" class="absolute top-2 right-2" />
           <!-- The title and description, as the page's header shows them. Marked

@@ -13,8 +13,6 @@ interface Entry {
   localizations: { path: string, lang: string, status: Status, git?: { latestTrackedCommit: Commit } }[]
 }
 
-const { github } = useAppConfig()
-const repo = `https://github.com/${github?.owner}/${github?.name}`
 const { data: status } = await useFetch<Entry[]>('/api/translations')
 const data = computed(() => status.value ?? [])
 
@@ -36,7 +34,10 @@ const relative = (path: string) => path.replace(/^content\/[a-z]{2}\//, '')
 // 2.studies/3.tips-and-tricks.md: the folder (with its slash) and the name.
 const folder = (file: string) => file.slice(0, file.lastIndexOf('/') + 1)
 const name = (file: string) => file.slice(file.lastIndexOf('/') + 1)
-const editorUrl = (lang: string, file: string) => ({ path: localePath('/editor'), query: { file: `${lang}/${file}` } })
+const editorUrl = (lang: string, file: string, changes = false) => ({
+  path: localePath('/editor'),
+  query: { file: `${lang}/${file}`, ...(changes ? { changes: null } : {}) },
+})
 
 const rows = computed(() => data.value.map(({ source, localizations }) => {
   const file = relative(source.path)
@@ -46,13 +47,12 @@ const rows = computed(() => data.value.map(({ source, localizations }) => {
       cs: { status: undefined, changes: undefined, to: editorUrl('cs', file) },
       ...Object.fromEntries(localizations.map((loc) => [loc.lang, {
         status: loc.status,
-        // Outdated: what changed in Czech since the translation was last updated.
-        changes: loc.status === 'outdated' && loc.git
-          ? `${repo}/compare/${loc.git.latestTrackedCommit.hash}...${source.git.latestTrackedCommit.hash}`
-          : undefined,
+        // Outdated: the editor, showing what changed in Czech since the
+        // translation was last updated (EditorChanges.vue).
+        changes: loc.status === 'outdated' ? editorUrl(loc.lang, file, true) : undefined,
         to: editorUrl(loc.lang, file),
       }])),
-    } as Record<string, { status?: Status, changes?: string, to: ReturnType<typeof editorUrl> }>,
+    } as Record<string, { status?: Status, changes?: ReturnType<typeof editorUrl>, to: ReturnType<typeof editorUrl> }>,
   }
 }))
 
@@ -147,7 +147,6 @@ useSeoMeta({ title: () => t('editor.title'), robots: 'noindex, nofollow' })
               >
                 <UButton
                   :to="row.original.cells[lang].changes"
-                  target="_blank"
                   icon="i-lucide-file-diff"
                   color="neutral"
                   variant="ghost"

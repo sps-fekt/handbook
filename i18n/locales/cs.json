@@ -51,6 +51,8 @@
     "sentShort": "Návrh odeslán",
     "sent": "Návrh odeslán. Na webu se objeví, až ho redakce schválí.",
     "openPull": "Otevřít na GitHubu",
+    "changes": "Změny v češtině",
+    "changesSince": "Česká stránka, jak je teď: od posledního překladu ({date}) škrtnuté ubylo a zvýrazněné přibylo.",
     "failed": "Návrh se nepodařilo odeslat",
     "conflict": "Stránku mezitím někdo změnil. Zkopíruj si svůj text a načti stránku znovu.",
     "file": "Soubor",
@@ -86,7 +88,7 @@
       "status": "Stav překladu",
       "edit": "otevřít v editoru",
       "create": "přeložit chybějící stránku, začne českým textem",
-      "changes": "co se v češtině změnilo od překladu (na GitHubu)",
+      "changes": "co se v češtině změnilo od překladu",
       "done": "překlad odpovídá české stránce",
       "outdated": "česká stránka se od překladu změnila",
       "missing": "překlad zatím není"

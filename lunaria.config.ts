@@ -5,8 +5,8 @@ import { defineConfig } from '@lunariajs/core/config'
 // (server/utils/translations.ts, server/api/webhook.post.ts).
 //
 // A page is "outdated" when content/cs/<page>.md got a commit after the last
-// commit to content/en/<page>.md; /cs/translations links to the diff of what
-// changed in Czech since. Commits whose message contains "lunaria-ignore" or
+// commit to content/en/<page>.md; the editor shows what changed in Czech since
+// (server/routes/editor/changes.get.ts). Commits whose message contains "lunaria-ignore" or
 // "fix typo" don't count, for Czech changes that need no translation, e.g.
 // "Oprava překlepu (lunaria-ignore)".
 export default defineConfig({

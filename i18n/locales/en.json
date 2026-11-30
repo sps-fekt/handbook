@@ -51,6 +51,8 @@
     "sentShort": "Proposal sent",
     "sent": "Proposal sent. It appears on the site once an editor approves it.",
     "openPull": "Open on GitHub",
+    "changes": "Changes in Czech",
+    "changesSince": "The Czech page as it is now: since the last translation ({date}), struck out was removed and highlighted was added.",
     "failed": "Couldn't send the proposal",
     "conflict": "Someone changed the page in the meantime. Copy your text and reload the page.",
     "file": "File",
@@ -86,7 +88,7 @@
       "status": "Translation status",
       "edit": "open in the editor",
       "create": "translate a missing page, starting from the Czech text",
-      "changes": "what changed in Czech since the translation (on GitHub)",
+      "changes": "what changed in Czech since the translation",
       "done": "the translation matches the Czech page",
       "outdated": "the Czech page changed since the translation",
       "missing": "no translation yet"
