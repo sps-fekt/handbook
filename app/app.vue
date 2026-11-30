@@ -1,6 +1,8 @@
 <!-- The layer's app root (comark-docs/app/app.vue) with the UI in the page's
      language (@nuxtjs/i18n): Nuxt UI's labels via UApp's locale
-     and the site name in the title. The rest is the layer's unchanged. -->
+     and the site name in the title, the footer left out under the editor, and
+     the navigation reloaded for a pull request's preview. The rest is the
+     layer's unchanged. -->
 <script setup lang="ts">
 import type { NavigationItem } from 'comark-content'
 import { useRoute } from 'vue-router'
@@ -14,8 +16,10 @@ const content = useDocsContent()
 const route = useRoute()
 const editingFile = computed(() => /^\/[a-z]{2}\/editor\/?$/.test(route.path) && !!route.query.file)
 
+// Watching the content's source, not its routeBase as the layer does: the
+// editor's preview of a pull request has none (composables/useDocsContent.ts).
 const { data: navigation } = await useAsyncData('navigation', () => content.value.client.navigation(), {
-  watch: [() => content.value.routeBase],
+  watch: [() => content.value.apiBase],
 })
 
 // Client-only: an SSR value gets baked into the page's ISR entry and would pin search to a stale commit.

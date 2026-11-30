@@ -19,7 +19,7 @@ Each page starts with a `title` and `description`. They also appear in link prev
 
 ### In the browser
 
-Every page has an **Upravit v editoru** (Edit this page) link next to **Edit on GitHub**. It opens the page's Markdown beside a live preview (`/cs/editor?file=cs/…`: the file's path in `content/`). Sign in with GitHub, edit, and press **Navrhnout změnu** (Propose change): that opens a pull request against `main`, from your own fork when you can't write to the repository (the editor creates it for you). The change goes live once the pull request is merged.
+Every page has an **Upravit v editoru** (Edit this page) link next to **Edit on GitHub**. It opens the page's Markdown beside a live preview (`/cs/editor?file=cs/…`: the file's path in `content/`). Sign in with GitHub, edit, and press **Navrhnout změnu** (Propose change): that opens a pull request against `main` from your own fork of the repository (the editor creates it for you; it makes no branches in the repository itself). The pull request links to the page's preview on the site, which shows once a maintainer adds the `preview:enabled` label. The change goes live once the pull request is merged.
 
 To run the editor locally, create an OAuth app of your own (callback `http://localhost:3000/editor/login`) and start `npm run dev` with `NUXT_OAUTH_GITHUB_CLIENT_ID` and `NUXT_OAUTH_GITHUB_CLIENT_SECRET` set. Like the site, it edits the pages as they are on GitHub, and proposals open real pull requests.
 

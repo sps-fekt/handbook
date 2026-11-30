@@ -18,7 +18,7 @@ useSeoMeta({ title: () => t('editor.title'), robots: 'noindex, nofollow' })
 const props = defineProps<{ file: string }>()
 const file = computed(() => props.file)
 // content/cs/2.studies/3.tips-and-tricks.md is /cs/studies/tips-and-tricks.
-const pageUrl = computed(() => `/${file.value}`.replace(/\/\d+\./g, '/').replace(/\/index$/, ''))
+const pageUrl = computed(() => filePage(file.value))
 const signInUrl = computed(() => `/editor/login?return=${encodeURIComponent(route.fullPath)}`)
 
 // Anyone can edit; proposing needs GitHub sign-in (nuxt-auth-utils). Signing in
@@ -275,18 +275,15 @@ useScrollSync(
   () => frontmatterLines.value,
 )
 
-// Proposing: a pull request, and the page's preview of it (/pr/<number>/…) when
-// the site may show one (propose.post.ts).
+// Proposing: a pull request from the editor's fork (propose.post.ts). Its preview
+// waits for a maintainer, the pull request links to it.
 const { data: pull, error: proposeError, status, execute: propose } = useFetch('/editor/propose', {
   method: 'POST',
   body: computed(() => ({ path: file.value, content: source.value, sha: sha.value, title: summary.value || `${t('editor.title')}: ${parsed.value.meta.title ?? file.value}` })),
   immediate: false,
   watch: false,
 })
-const sentActions = computed(() => pull.value && [
-  { label: t('editor.openPull'), to: pull.value.url, target: '_blank' },
-  ...(pull.value.previewable ? [{ label: t('editor.openPreview'), to: `/pr/${pull.value.number}${pageUrl.value}`, target: '_blank', color: 'neutral' as const, variant: 'outline' as const }] : []),
-])
+const sentActions = computed(() => pull.value && [{ label: t('editor.openPull'), to: pull.value.url, target: '_blank' }])
 
 useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
   if (changed.value && !pull.value && !leaving) event.preventDefault()

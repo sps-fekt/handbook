@@ -51,7 +51,6 @@
     "sentShort": "Proposal sent",
     "sent": "Proposal sent. It appears on the site once an editor approves it.",
     "openPull": "Open on GitHub",
-    "openPreview": "Preview on the site",
     "failed": "Couldn't send the proposal",
     "conflict": "Someone changed the page in the meantime. Copy your text and reload the page.",
     "file": "File",
