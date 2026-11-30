@@ -3,7 +3,7 @@
      Sign-in and GitHub are server/routes/editor/. A translation that doesn't
      exist yet starts as the Czech page (page.get.ts). -->
 <script setup lang="ts">
-import { refDebounced, useEventListener, useLocalStorage } from '@vueuse/core'
+import { refDebounced, useEventListener, useLocalStorage, useSessionStorage } from '@vueuse/core'
 import { Markdown } from '@comark/vue'
 import { parseFrontmatter } from 'comark'
 import { insertTextIntoField, wrapFieldSelection } from 'text-field-edit'
@@ -25,10 +25,23 @@ const signInUrl = computed(() => `/editor/login?return=${encodeURIComponent(rout
 // leaves the page, so the draft waits in this browser and comes back after.
 const { loggedIn, user, clear: signOut } = useUserSession()
 const { data, error } = useFetch('/editor/page', { query: { path: file }, server: false })
-// An outdated translation: what changed in Czech since, shown in place of the
-// preview (EditorChanges.vue); open from the start with ?changes (EditorFiles.vue).
+// A change to a Czech page can be translated right away: the proposal dialog
+// offers it (translate()), and the translation's editor then proposes both in
+// one pull request. Kept in this tab, through signing in too, by the
+// translation's file.
+type Together = { file: string, base: string, source: string, sha: string, summary: string }
+const together = useSessionStorage<Record<string, Together>>('handbook-editor-together', {}, { flush: 'sync' })
+const companion = computed<Together | undefined>(() => together.value[file.value])
+// Back at the Czech page: its change is proposed from here again.
+for (const [translation, entry] of Object.entries(together.value)) {
+  if (entry.file === file.value) delete together.value[translation]
+}
+// What changed in Czech, shown in place of the preview (EditorChanges.vue): the
+// change being translated, or what changed since an outdated translation (open
+// from the start with ?changes, EditorFiles.vue).
 const { data: changes } = useFetch('/editor/changes', { query: { path: file }, server: false, immediate: !file.value.startsWith('cs/') })
-const showChanges = ref(route.query.changes !== undefined)
+const czechChanges = computed(() => (companion.value ? { before: companion.value.base, after: companion.value.source } : changes.value))
+const showChanges = ref(route.query.changes !== undefined || !!companion.value)
 // Why a request failed, as the server said (GitHub's message): from the response
 // body, since over HTTP/2 and 3 there's no status text to read it from.
 function reason(failure: { data?: unknown, statusMessage?: string } | null | undefined) {
@@ -38,26 +51,45 @@ const source = ref('')
 const sha = ref('') // The version being edited: GitHub refuses the change if the page has moved on.
 const summary = ref('')
 const submitting = ref(false) // The proposal dialog is open.
-type Draft = { source: string, sha: string, summary: string }
+type Draft = { source: string, sha: string, summary: string, proposing?: boolean }
 const drafts = useLocalStorage<Record<string, Draft>>('handbook-editor-drafts', {}, { flush: 'sync' })
+// The text editing starts from: the page, or for a translation that doesn't
+// exist yet, the Czech text (page.get.ts), the changed one if it's being translated.
+const start = computed(() => (data.value && !data.value.sha && companion.value ? companion.value.source : data.value?.content ?? ''))
 watch(data, (page) => {
   if (!page) return
   const draft = drafts.value[file.value]
   delete drafts.value[file.value]
-  source.value = draft?.source ?? page.content
+  source.value = draft?.source ?? start.value
   sha.value = draft?.sha ?? page.sha
-  summary.value = draft?.summary ?? ''
-  // Back from signing in with changes: straight on to proposing them.
-  if (draft && loggedIn.value && draft.source !== page.content) submitting.value = true
+  summary.value = draft?.summary ?? companion.value?.summary ?? ''
+  // Back from signing in to propose: straight on to proposing.
+  if (draft?.proposing && loggedIn.value) submitting.value = true
 }, { immediate: true })
-const changed = computed(() => !!data.value && source.value !== data.value.content)
-const proposeHint = computed(() => (pull.value ? t('editor.sentShort') : changed.value ? t('editor.propose') : t('editor.noChanges')))
+const changed = computed(() => !!data.value && source.value !== start.value)
+// A Czech change being translated is proposed even if its translation isn't changed.
+const proposable = computed(() => changed.value || !!companion.value)
+const proposeHint = computed(() => (pull.value ? t('editor.sentShort') : proposable.value ? t('editor.propose') : t('editor.noChanges')))
 
 let leaving = false
+const currentDraft = (): Draft => ({ source: source.value, sha: sha.value, summary: summary.value })
 function signIn() {
-  drafts.value[file.value] = { source: source.value, sha: sha.value, summary: summary.value }
+  drafts.value[file.value] = { ...currentDraft(), proposing: true }
   leaving = true
   return navigateTo(signInUrl.value, { external: true })
+}
+const editorUrl = (target: string) => ({ path: route.path, query: { file: `${target}.md` } })
+// A Czech page's English, to translate the change into before proposing.
+const translation = computed(() => (file.value.startsWith('cs/') ? file.value.replace(/^cs\//, 'en/') : ''))
+function translate() {
+  together.value[translation.value] = { file: file.value, base: data.value!.content, ...currentDraft() }
+  // Kept for coming back to it: "back to the Czech page", or back in the browser.
+  drafts.value[file.value] = currentDraft()
+  return navigateTo(editorUrl(translation.value))
+}
+function backToCzech() {
+  drafts.value[file.value] = currentDraft()
+  return navigateTo(editorUrl(companion.value!.file))
 }
 
 // The toolbar beside the source is GitHub's (its comment box's): it edits only
@@ -283,9 +315,22 @@ useScrollSync(
 // waits for a maintainer, the pull request links to it.
 const { data: pull, error: proposeError, status, execute: propose } = useFetch('/editor/propose', {
   method: 'POST',
-  body: computed(() => ({ path: file.value, content: source.value, sha: sha.value, title: summary.value || `${t('editor.title')}: ${parsed.value.meta.title ?? file.value}` })),
+  body: computed(() => ({
+    // The Czech change being translated first, then this page if it changed.
+    files: [
+      ...(companion.value ? [{ path: companion.value.file, content: companion.value.source, sha: companion.value.sha }] : []),
+      ...(changed.value ? [{ path: file.value, content: source.value, sha: sha.value }] : []),
+    ],
+    title: summary.value || `${t('editor.title')}: ${parsed.value.meta.title ?? file.value}`,
+  })),
   immediate: false,
   watch: false,
+})
+// Proposed: the Czech change too, done with.
+watch(pull, (sent) => {
+  if (!sent || !companion.value) return
+  delete drafts.value[companion.value.file]
+  delete together.value[file.value]
 })
 const sentActions = computed(() => pull.value && [{ label: t('editor.openPull'), to: pull.value.url, target: '_blank' }])
 
@@ -307,6 +352,16 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
     />
 
     <template v-else-if="data">
+      <!-- Translating a change to the Czech page, to propose with it. -->
+      <UAlert
+        v-if="companion && !pull"
+        color="info"
+        variant="subtle"
+        icon="i-lucide-languages"
+        :description="t('editor.translating')"
+        :actions="[{ label: t('editor.backToCzech'), color: 'neutral', variant: 'outline', onClick: backToCzech }]"
+        class="mb-2"
+      />
       <!-- Side by side, each pane scrolls on its own (and with the other), the
            same height: all the window leaves. -->
       <div class="grid min-h-0 flex-1 gap-x-2 gap-y-2 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
@@ -369,7 +424,7 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
                  page, proposing the change, and last the account. -->
             <div class="flex flex-col gap-0.5">
               <UButton
-                v-if="changes"
+                v-if="czechChanges"
                 icon="i-lucide-file-diff"
                 :aria-label="t('editor.changes')"
                 :aria-pressed="showChanges"
@@ -395,10 +450,10 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
                   <UButton
                     icon="i-lucide-save"
                     :aria-label="proposeHint"
-                    :color="pull ? 'success' : changed ? 'primary' : 'neutral'"
-                    :variant="pull || changed ? 'solid' : 'ghost'"
-                    :disabled="!changed && !pull"
-                    :class="['size-8 justify-center', !changed && !pull && 'pointer-events-none text-dimmed']"
+                    :color="pull ? 'success' : proposable ? 'primary' : 'neutral'"
+                    :variant="pull || proposable ? 'solid' : 'ghost'"
+                    :disabled="!proposable && !pull"
+                    :class="['size-8 justify-center', !proposable && !pull && 'pointer-events-none text-dimmed']"
                     @click="submitting = true"
                   />
                 </span>
@@ -427,10 +482,10 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
           />
         </div>
         <!-- In the preview's place: only hidden, as the scrolling follows it. -->
-        <div v-if="showChanges && changes" class="min-w-0 rounded-md px-4 py-3 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
-          <EditorChanges v-bind="changes" />
+        <div v-if="showChanges && czechChanges" class="min-w-0 rounded-md px-4 py-3 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
+          <EditorChanges v-bind="czechChanges" />
         </div>
-        <div v-show="!showChanges || !changes" ref="previewPane" class="relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
+        <div v-show="!showChanges || !czechChanges" ref="previewPane" class="relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
           <!-- A translation that didn't exist yet (page.get.ts). -->
           <UBadge v-if="!data.sha" :label="t('editor.newFile')" color="warning" variant="subtle" class="absolute top-2 right-2" />
           <!-- The title and description, as the page's header shows them. Marked
@@ -464,6 +519,14 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
           />
           <form v-else class="flex flex-col gap-4" @submit.prevent="loggedIn ? propose() : signIn()">
             <UInput v-model="summary" :placeholder="t('editor.summary')" autofocus class="w-full" />
+            <!-- A changed Czech page: its English can be translated now, and
+                 proposed with it. -->
+            <div v-if="translation && changed" class="flex flex-wrap items-center gap-3 rounded-md bg-elevated p-3">
+              <p class="min-w-48 flex-1 text-sm text-muted">
+                {{ t('editor.translateOffer') }}
+              </p>
+              <UButton icon="i-lucide-languages" :label="t('editor.translate')" color="neutral" variant="outline" @click="translate" />
+            </div>
             <p v-if="proposeError" class="text-sm text-error">
               {{ t('editor.failed') }}: {{ proposeError.statusCode === 409 ? t('editor.conflict') : reason(proposeError) }}
             </p>

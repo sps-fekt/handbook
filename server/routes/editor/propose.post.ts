@@ -1,17 +1,28 @@
-// Proposes an edited page: commits it to a new branch of the editor's fork and
+// Proposes edited pages: commits them to a new branch of the editor's fork and
 // opens a pull request from it against the site's branch, as GitHub's own "edit
 // this file" does. Always a fork, also for people who could push: the editor
-// makes no branches in the repository. Body: { path, content, sha, title };
-// no sha for a new file (a translation that didn't exist, page.get.ts).
+// makes no branches in the repository. Body: { files: [{ path, content, sha }], title },
+// a page, or a Czech page and its translation (a commit each, in that order, so
+// the translation counts as up to date); no sha for a new file (a translation
+// that didn't exist, page.get.ts).
 export default defineEventHandler(async (event) => {
   const { user: { login }, secure } = await requireUserSession(event)
   const token = secure!.token
-  const { path, content, sha, title } = await readBody(event)
-  const file = contentFile(path)
-  if (typeof content !== 'string' || typeof sha !== 'string') {
+  const { files, title } = await readBody(event)
+  if (!Array.isArray(files) || !files.length || files.length > 4) {
     throw createError({ statusCode: 400, statusMessage: 'Missing page content' })
   }
-  const message = String(title || `Update ${file}`).slice(0, 200)
+  const pages = files.map((page: unknown) => {
+    const { path, content, sha } = (page ?? {}) as Record<string, unknown>
+    if (typeof content !== 'string' || typeof sha !== 'string') {
+      throw createError({ statusCode: 400, statusMessage: 'Missing page content' })
+    }
+    return { path: path as string, file: contentFile(path), content, sha }
+  })
+  if (new Set(pages.map(({ file }) => file)).size !== pages.length) {
+    throw createError({ statusCode: 400, statusMessage: 'A page twice' })
+  }
+  const message = String(title || `Update ${pages[0]!.file}`).slice(0, 200)
   const repo = githubRepo()
   const base = targetBranch()
 
@@ -34,10 +45,12 @@ export default defineEventHandler(async (event) => {
 
   // With the page's sha as loaded, GitHub refuses (409) if it has changed since;
   // without one, if the file has appeared since (422).
-  await github(token, `/repos/${fork.full_name}/contents/${file}`, {
-    method: 'PUT',
-    body: { message, branch, ...(sha ? { sha } : {}), content: Buffer.from(content, 'utf8').toString('base64') },
-  })
+  for (const { file, content, sha } of pages) {
+    await github(token, `/repos/${fork.full_name}/contents/${file}`, {
+      method: 'PUT',
+      body: { message, branch, ...(sha ? { sha } : {}), content: Buffer.from(content, 'utf8').toString('base64') },
+    })
+  }
 
   const proposed = `Proposed in the page editor by @${login}.`
   const pull = await github<{ html_url: string, number: number }>(token, `/repos/${repo}/pulls`, {
@@ -46,14 +59,14 @@ export default defineEventHandler(async (event) => {
   })
 
   // The site previews a fork's pull request once a maintainer adds the
-  // preview:enabled label (comark-docs): the page's preview for them, at
-  // /<lang>/pr/<number>?file=… (app/pages/pr/[number].vue). Without the link
+  // preview:enabled label (comark-docs): the pages' previews for them, at
+  // /<lang>/pr/<number>?file=… (app/pages/pr/[number].vue). Without the links
   // it's still a proposal, so a failure here isn't one of proposing.
   const site = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true }).origin
-  const preview = `${site}/${path.split('/')[0]}/pr/${pull.number}?file=${path}.md`
+  const previews = pages.map(({ path }) => `[${path}](${site}/${path.split('/')[0]}/pr/${pull.number}?file=${path}.md)`)
   await github(token, `/repos/${repo}/pulls/${pull.number}`, {
     method: 'PATCH',
-    body: { body: `${proposed}\n\n[Preview on the site](${preview}), once labelled \`preview:enabled\`.` },
+    body: { body: `${proposed}\n\nPreview on the site, once labelled \`preview:enabled\`: ${previews.join(' · ')}` },
   }).catch(() => {})
 
   return { url: pull.html_url, number: pull.number }
