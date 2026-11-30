@@ -310,9 +310,11 @@ const previewPlugins = [sourceLines]
 // the translation's, from its first line (EditorChanges.vue).
 const changesPane = useTemplateRef<HTMLElement>('changesPane')
 useScrollSync(() => sourceArea.value?.textareaRef, () => changesPane.value ?? undefined, () => 0)
-// A translation's panes have headers, over both: the text in them starts at
-// the same height, a line beside the one it goes with (EditorPaneHeader.vue).
+// A translation's panes have headers, over both, each the top of its pane: the
+// text in them starts at the same height, a line beside the one it goes with
+// (EditorPaneHeader.vue).
 const paneRow = computed(() => (czechChanges.value ? 'lg:row-start-2' : 'lg:row-start-1'))
+const paneCorners = computed(() => (czechChanges.value ? 'rounded-b-md' : 'rounded-md'))
 useScrollSync(
   () => sourceArea.value?.textareaRef,
   () => previewPane.value ?? undefined,
@@ -373,19 +375,20 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
       />
       <!-- Side by side, each pane scrolls on its own (and with the other), the
            same height: all the window leaves. -->
-      <div :class="['grid min-h-0 flex-1 gap-x-2 gap-y-2 lg:grid-cols-2', czechChanges ? 'lg:grid-rows-[auto_minmax(0,1fr)]' : 'lg:grid-rows-[minmax(0,1fr)]']">
+      <div :class="['grid min-h-0 flex-1 gap-x-2 lg:grid-cols-2', czechChanges ? 'lg:grid-rows-[auto_minmax(0,1fr)]' : 'gap-y-2 lg:grid-rows-[minmax(0,1fr)]']">
         <!-- "Editor" is in the header, after the site title (AppHeaderBrand.vue),
              and on wide screens the file too, in its middle (AppHeader.vue):
              here it's then only for screen readers. -->
-        <h1 class="truncate font-mono text-sm text-muted lg:sr-only">
+        <h1 :class="['truncate font-mono text-sm text-muted lg:sr-only', czechChanges && 'mb-2']">
           {{ file }}.md
         </h1>
+        <!-- Over the textarea, past the toolbar (its 2rem buttons and the gap). -->
         <EditorPaneHeader
           v-if="czechChanges"
           icon="i-lucide-pencil"
           :title="languageName(file.split('/')[0]!, locale)"
           :subtitle="t('editor.sourceSubtitle')"
-          class="lg:col-start-1 lg:row-start-1"
+          class="ml-10 lg:col-start-1 lg:row-start-1"
         />
         <!-- The toolbar runs down the source's left side, the account at its foot. -->
         <div :class="['flex min-h-0 gap-2 lg:col-start-1', paneRow]">
@@ -494,7 +497,7 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
             v-model="source"
             :rows="30"
             class="min-w-0 flex-1"
-            :ui="{ base: 'h-full resize-none font-mono text-sm leading-6' }"
+            :ui="{ base: `h-full resize-none font-mono text-sm leading-6 ${czechChanges ? 'rounded-t-none' : ''}` }"
           />
         </div>
         <!-- The right pane's header: the preview, or the Czech changes. -->
@@ -519,10 +522,10 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
              Outlined in the changes' colour (the toolbar button's), so it
              doesn't pass for the preview. Its text starts where the source's
              does: the border and padding make the textarea's 6px. -->
-        <div v-if="showChanges && czechChanges" ref="changesPane" :class="['min-w-0 rounded-md border-2 border-warning/50 px-4 pt-1 pb-3 lg:col-start-2 lg:min-h-0 lg:overflow-y-auto', paneRow]">
+        <div v-if="showChanges && czechChanges" ref="changesPane" :class="['min-w-0 rounded-b-md border-2 border-warning/50 px-4 pt-1 pb-3 lg:col-start-2 lg:min-h-0 lg:overflow-y-auto', paneRow]">
           <EditorChanges :before="czechChanges.before" :after="czechChanges.after" :translation="debounced" />
         </div>
-        <div v-show="!showChanges || !czechChanges" ref="previewPane" :class="['relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented lg:col-start-2 lg:min-h-0 lg:overflow-y-auto', paneRow, !czechChanges && 'max-lg:mt-4']">
+        <div v-show="!showChanges || !czechChanges" ref="previewPane" :class="['relative min-w-0 px-4 py-2 ring ring-inset ring-accented lg:col-start-2 lg:min-h-0 lg:overflow-y-auto', paneRow, paneCorners, !czechChanges && 'max-lg:mt-4']">
           <!-- A translation that didn't exist yet (page.get.ts). -->
           <UBadge v-if="!data.sha" :label="t('editor.newFile')" color="warning" variant="subtle" class="absolute top-2 right-2" />
           <!-- The title and description, as the page's header shows them. Marked
