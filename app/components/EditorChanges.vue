@@ -3,31 +3,78 @@
      server/routes/editor/changes.get.ts), or the change being translated. The
      Czech Markdown as it is now, the words removed struck out and the words
      added marked. Word by word, as a paragraph is one line and often only a
-     word of it changes. -->
+     word of it changes. Each line carries the translation's line that goes
+     with it (data-line, editor/align.ts), for the pane to scroll along with
+     the translation as the preview does with its page (editor/scroll-sync.ts). -->
 <script setup lang="ts">
 import { diffWordsWithSpace } from 'diff'
+import { alignLines } from '~/editor/align'
 
-const props = defineProps<{ before: string, after: string, since?: { date: string } }>()
+const props = defineProps<{ before: string, after: string, since?: { date: string }, translation: string }>()
+const emit = defineEmits<{ preview: [] }>()
 const { t, locale } = useI18n()
-const parts = computed(() => diffWordsWithSpace(props.before, props.after))
 const date = computed(() => props.since && new Date(props.since.date).toLocaleDateString(locale.value, { dateStyle: 'long' }))
 
+// The text in rows: the Czech text's lines, and the lines removed from it. A
+// row that starts a line of the Czech text has its number (`czech`).
+type Segment = { text: string, kind?: 'added' | 'removed' }
+const rows = computed(() => {
+  const rows: { segments: Segment[], czech?: number }[] = [{ segments: [], czech: 0 }]
+  let line = 0
+  for (const part of diffWordsWithSpace(props.before, props.after)) {
+    const kind = part.added ? 'added' : part.removed ? 'removed' : undefined
+    part.value.split('\n').forEach((text, i) => {
+      if (i > 0) rows.push({ segments: [], czech: part.removed ? undefined : ++line })
+      if (text) rows.at(-1)!.segments.push({ text, kind })
+    })
+  }
+  return rows
+})
+const translationLines = computed(() => alignLines(props.after, props.translation))
+
 // Opens at the first change, a third down the pane (where it scrolls: on wide screens).
-const root = useTemplateRef<HTMLElement>('root')
+const text = useTemplateRef<HTMLElement>('text')
 onMounted(() => {
-  const first = root.value?.querySelector('del, ins')
-  const pane = root.value?.parentElement
+  const first = text.value?.querySelector('del, ins')
+  const pane = text.value?.parentElement?.parentElement
   if (!first || !pane) return
   pane.scrollTop += first.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3
 })
 </script>
 
 <template>
-  <div ref="root" class="flex flex-col gap-3">
-    <p class="text-sm text-muted">
-      {{ date ? t('editor.changesSince', { date }) : t('editor.yourChanges') }}
-    </p>
-    <!-- One line: inside <pre> the whitespace between tags would show. -->
-    <pre class="font-mono text-sm leading-6 break-words whitespace-pre-wrap"><template v-for="(part, i) in parts" :key="i"><del v-if="part.removed" class="rounded-sm bg-error/15 text-error decoration-error/70">{{ part.value }}</del><ins v-else-if="part.added" class="rounded-sm bg-success/15 text-success no-underline">{{ part.value }}</ins><template v-else>{{ part.value }}</template></template></pre>
+  <div class="flex flex-col gap-3">
+    <!-- What this is, not the preview: stays at the top of the pane, with the
+         way back to the preview. -->
+    <div data-pane-header class="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/30 bg-default/95 px-4 py-2 backdrop-blur">
+      <UIcon name="i-lucide-file-diff" class="size-4 shrink-0 text-warning" />
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold text-highlighted">
+          {{ t('editor.changes') }}
+        </h2>
+        <p class="text-xs text-muted">
+          {{ date ? t('editor.changesSince', { date }) : t('editor.yourChanges') }}
+        </p>
+      </div>
+      <span class="flex items-center gap-1.5 font-mono text-xs">
+        <del class="rounded-sm bg-error/15 px-1 text-error decoration-error/70">{{ t('editor.removed') }}</del>
+        <ins class="rounded-sm bg-success/15 px-1 text-success no-underline">{{ t('editor.added') }}</ins>
+      </span>
+      <UButton icon="i-lucide-eye" :label="t('editor.preview')" :title="t('editor.showPreview')" color="neutral" variant="outline" size="xs" @click="emit('preview')" />
+    </div>
+    <div ref="text" class="font-mono text-sm leading-6 break-words whitespace-pre-wrap">
+      <div
+        v-for="(row, i) in rows"
+        :key="i"
+        :data-line="row.czech === undefined ? undefined : translationLines[row.czech]"
+        class="min-h-6"
+      >
+        <template v-for="(segment, k) in row.segments" :key="k">
+          <del v-if="segment.kind === 'removed'" class="rounded-sm bg-error/15 text-error decoration-error/70">{{ segment.text }}</del>
+          <ins v-else-if="segment.kind === 'added'" class="rounded-sm bg-success/15 text-success no-underline">{{ segment.text }}</ins>
+          <span v-else>{{ segment.text }}</span>
+        </template>
+      </div>
+    </div>
   </div>
 </template>

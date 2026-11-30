@@ -305,6 +305,16 @@ const frontmatterLines = computed(() => debounced.value.split('\n').length - pre
 const sourceArea = useTemplateRef<{ textareaRef: HTMLTextAreaElement }>('sourceArea')
 const previewPane = useTemplateRef<HTMLElement>('previewPane')
 const previewPlugins = [sourceLines]
+// The Czech changes in the preview's place scroll along too: their lines carry
+// the translation's, from its first line, and they're shown below the pane's
+// header (EditorChanges.vue).
+const changesPane = useTemplateRef<HTMLElement>('changesPane')
+useScrollSync(
+  () => sourceArea.value?.textareaRef,
+  () => changesPane.value ?? undefined,
+  () => 0,
+  () => changesPane.value?.querySelector<HTMLElement>('[data-pane-header]')?.offsetHeight ?? 0,
+)
 useScrollSync(
   () => sourceArea.value?.textareaRef,
   () => previewPane.value ?? undefined,
@@ -429,7 +439,7 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
                 icon="i-lucide-file-diff"
                 :aria-label="t('editor.changes')"
                 :aria-pressed="showChanges"
-                :title="t('editor.changes')"
+                :title="showChanges ? t('editor.showPreview') : t('editor.showChanges')"
                 :color="showChanges ? 'warning' : 'neutral'"
                 :variant="showChanges ? 'soft' : 'ghost'"
                 :class="['size-8 justify-center', !showChanges && 'text-muted']"
@@ -483,8 +493,11 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
           />
         </div>
         <!-- In the preview's place: only hidden, as the scrolling follows it. -->
-        <div v-if="showChanges && czechChanges" class="min-w-0 rounded-md px-4 py-3 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
-          <EditorChanges v-bind="czechChanges" />
+        <!-- Outlined in the changes' colour (the toolbar button's), so it doesn't
+             pass for the preview: a border, as the header's background would
+             cover an inset ring. -->
+        <div v-if="showChanges && czechChanges" ref="changesPane" class="min-w-0 rounded-md border-2 border-warning/50 px-4 pb-3 max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
+          <EditorChanges v-bind="czechChanges" :translation="debounced" @preview="showChanges = false" />
         </div>
         <div v-show="!showChanges || !czechChanges" ref="previewPane" class="relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
           <!-- A translation that didn't exist yet (page.get.ts). -->
