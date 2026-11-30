@@ -37,8 +37,9 @@ for (const [translation, entry] of Object.entries(together.value)) {
   if (entry.file === file.value) delete together.value[translation]
 }
 // What changed in Czech, shown in place of the preview (EditorChanges.vue): the
-// change being translated, or what changed since an outdated translation (open
-// from the start with ?changes, EditorFiles.vue).
+// change being translated, or what changed since the translation (open from the
+// start with ?changes for an outdated one, EditorFiles.vue); for an up-to-date
+// one, the Czech page beside it.
 const { data: changes } = useFetch('/editor/changes', { query: { path: file }, server: false, immediate: !file.value.startsWith('cs/') })
 const czechChanges = computed(() => (companion.value ? { before: companion.value.base, after: companion.value.source } : changes.value))
 const showChanges = ref(route.query.changes !== undefined || !!companion.value)
@@ -431,7 +432,7 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
               <md-unordered-list class="hidden" />
               <md-ordered-list class="hidden" />
             </markdown-toolbar>
-            <!-- At the foot: an outdated translation's Czech changes, back to the
+            <!-- At the foot: a translation's Czech changes, back to the
                  page, proposing the change, and last the account. -->
             <div class="flex flex-col gap-0.5">
               <UButton
