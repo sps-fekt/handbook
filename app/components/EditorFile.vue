@@ -25,6 +25,11 @@ const signInUrl = computed(() => `/editor/login?return=${encodeURIComponent(rout
 // leaves the page, so the draft waits in this browser and comes back after.
 const { loggedIn, user, clear: signOut } = useUserSession()
 const { data, error } = useFetch('/editor/page', { query: { path: file }, server: false })
+// Why a request failed, as the server said (GitHub's message): from the response
+// body, since over HTTP/2 and 3 there's no status text to read it from.
+function reason(failure: { data?: unknown, statusMessage?: string } | null | undefined) {
+  return (failure?.data as { statusMessage?: string } | undefined)?.statusMessage ?? failure?.statusMessage
+}
 const source = ref('')
 const sha = ref('') // The version being edited: GitHub refuses the change if the page has moved on.
 const summary = ref('')
@@ -297,7 +302,7 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
       color="error"
       variant="subtle"
       :title="t('editor.loadFailed')"
-      :description="error.statusMessage"
+      :description="reason(error)"
     />
 
     <template v-else-if="data">
@@ -443,7 +448,7 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
           <form v-else class="flex flex-col gap-4" @submit.prevent="loggedIn ? propose() : signIn()">
             <UInput v-model="summary" :placeholder="t('editor.summary')" autofocus class="w-full" />
             <p v-if="proposeError" class="text-sm text-error">
-              {{ t('editor.failed') }}: {{ proposeError.statusCode === 409 ? t('editor.conflict') : proposeError.statusMessage }}
+              {{ t('editor.failed') }}: {{ proposeError.statusCode === 409 ? t('editor.conflict') : reason(proposeError) }}
             </p>
             <div class="flex flex-wrap items-center justify-end gap-3">
               <template v-if="!loggedIn">
