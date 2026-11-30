@@ -67,6 +67,8 @@
     "preview": "Preview",
     "showPreview": "Show the preview",
     "showChanges": "Show the changes in Czech",
+    "sourceSubtitle": "The translation you're editing",
+    "previewSubtitle": "How the page will look on the site",
     "failed": "Couldn't send the proposal",
     "conflict": "Someone changed the page in the meantime. Copy your text and reload the page.",
     "file": "File",

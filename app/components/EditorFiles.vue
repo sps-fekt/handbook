@@ -23,11 +23,6 @@ const colors = { 'up-to-date': 'success', 'outdated': 'warning', 'missing': 'err
 // Czech is the source; then the translations.
 const translations = computed(() => [...new Set(data.value.flatMap((entry) => entry.localizations.map((loc) => loc.lang)))])
 const languages = computed(() => ['cs', ...translations.value])
-// The language's name in the reader's language, e.g. "Angličtina" / "English".
-const languageName = (lang: string) => {
-  const name = new Intl.DisplayNames([locale.value], { type: 'language' }).of(lang) ?? lang
-  return name.charAt(0).toLocaleUpperCase(locale.value) + name.slice(1)
-}
 
 // content/cs/2.studies/3.tips-and-tricks.md → 2.studies/3.tips-and-tricks.md
 const relative = (path: string) => path.replace(/^content\/[a-z]{2}\//, '')
@@ -59,7 +54,7 @@ const rows = computed(() => data.value.map(({ source, localizations }) => {
 
 const columns = computed(() => [
   { accessorKey: 'file', header: t('editor.file') },
-  ...languages.value.map((lang) => ({ id: lang, header: languageName(lang) })),
+  ...languages.value.map((lang) => ({ id: lang, header: languageName(lang, locale.value) })),
 ])
 
 type LegendItem = { text: string, icon?: string, status?: Status }

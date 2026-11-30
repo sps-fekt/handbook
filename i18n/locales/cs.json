@@ -67,6 +67,8 @@
     "preview": "Náhled",
     "showPreview": "Zobrazit náhled",
     "showChanges": "Zobrazit změny v češtině",
+    "sourceSubtitle": "Překlad, který upravuješ",
+    "previewSubtitle": "Jak bude stránka vypadat na webu",
     "failed": "Návrh se nepodařilo odeslat",
     "conflict": "Stránku mezitím někdo změnil. Zkopíruj si svůj text a načti stránku znovu.",
     "file": "Soubor",

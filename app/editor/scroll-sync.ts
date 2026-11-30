@@ -29,12 +29,8 @@ function interpolate(x: number, xs: number[], ys: number[]) {
   return ys[i]! + (ys[i + 1]! - ys[i]!) * Math.min(1, (x - xs[i]!) / (xs[i + 1]! - xs[i]! || 1))
 }
 
-/**
- * offset: the lines before the previewed body (the frontmatter). inset: what
- * covers the top of the preview pane (a sticky header), for a line to be
- * shown below it.
- */
-export function useScrollSync(area: () => HTMLTextAreaElement | undefined, preview: () => HTMLElement | undefined, offset: () => number, inset: () => number = () => 0) {
+/** offset: the lines before the previewed body (the frontmatter). */
+export function useScrollSync(area: () => HTMLTextAreaElement | undefined, preview: () => HTMLElement | undefined, offset: () => number) {
   // Where each source line starts in the textarea, wrapped lines included,
   // measured on a hidden copy; again only once the text or width changes.
   let tops: number[] = []
@@ -65,6 +61,7 @@ export function useScrollSync(area: () => HTMLTextAreaElement | undefined, previ
   // A pane scrolled from here fires its own scroll event: not echoed back.
   const quietUntil = { area: 0, preview: 0 }
   const atBottom = (el: HTMLElement) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2
+  // At the top both are: the first line is below the padding, not at the edge.
   function follow(from: 'area' | 'preview') {
     const textarea = area()
     const pane = preview()
@@ -76,9 +73,11 @@ export function useScrollSync(area: () => HTMLTextAreaElement | undefined, previ
     quietUntil[from === 'area' ? 'preview' : 'area'] = Date.now() + 150
     target.scrollTop = atBottom(source)
       ? target.scrollHeight
-      : from === 'area'
-        ? interpolate(interpolate(textarea.scrollTop, lines, numbers), blockLines, blockTops) - inset()
-        : interpolate(interpolate(pane.scrollTop + inset(), blockTops, blockLines), numbers, lines)
+      : source.scrollTop <= 0
+        ? 0
+        : from === 'area'
+          ? interpolate(interpolate(textarea.scrollTop, lines, numbers), blockLines, blockTops)
+          : interpolate(interpolate(pane.scrollTop, blockTops, blockLines), numbers, lines)
   }
   useEventListener(area, 'scroll', () => follow('area'))
   useEventListener(preview, 'scroll', () => follow('preview'))
@@ -96,7 +95,7 @@ export function useScrollSync(area: () => HTMLTextAreaElement | undefined, previ
     outlined?.classList.remove(...OUTLINE)
     outlined = els[i]
     outlined?.classList.add(...OUTLINE)
-    if (outlined && (tops[i]! < pane.scrollTop + inset() || tops[i]! + outlined.offsetHeight > pane.scrollTop + pane.clientHeight)) {
+    if (outlined && (tops[i]! < pane.scrollTop || tops[i]! + outlined.offsetHeight > pane.scrollTop + pane.clientHeight)) {
       // The textarea may scroll to the cursor too: the cursor decides here.
       quietUntil.area = quietUntil.preview = Date.now() + 600
       pane.scrollTo({ top: tops[i]! - pane.clientHeight / 3, behavior: 'smooth' })

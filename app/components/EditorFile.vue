@@ -307,15 +307,12 @@ const sourceArea = useTemplateRef<{ textareaRef: HTMLTextAreaElement }>('sourceA
 const previewPane = useTemplateRef<HTMLElement>('previewPane')
 const previewPlugins = [sourceLines]
 // The Czech changes in the preview's place scroll along too: their lines carry
-// the translation's, from its first line, and they're shown below the pane's
-// header (EditorChanges.vue).
+// the translation's, from its first line (EditorChanges.vue).
 const changesPane = useTemplateRef<HTMLElement>('changesPane')
-useScrollSync(
-  () => sourceArea.value?.textareaRef,
-  () => changesPane.value ?? undefined,
-  () => 0,
-  () => changesPane.value?.querySelector<HTMLElement>('[data-pane-header]')?.offsetHeight ?? 0,
-)
+useScrollSync(() => sourceArea.value?.textareaRef, () => changesPane.value ?? undefined, () => 0)
+// A translation's panes have headers, over both: the text in them starts at
+// the same height, a line beside the one it goes with (EditorPaneHeader.vue).
+const paneRow = computed(() => (czechChanges.value ? 'lg:row-start-2' : 'lg:row-start-1'))
 useScrollSync(
   () => sourceArea.value?.textareaRef,
   () => previewPane.value ?? undefined,
@@ -376,15 +373,22 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
       />
       <!-- Side by side, each pane scrolls on its own (and with the other), the
            same height: all the window leaves. -->
-      <div class="grid min-h-0 flex-1 gap-x-2 gap-y-2 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+      <div :class="['grid min-h-0 flex-1 gap-x-2 gap-y-2 lg:grid-cols-2', czechChanges ? 'lg:grid-rows-[auto_minmax(0,1fr)]' : 'lg:grid-rows-[minmax(0,1fr)]']">
         <!-- "Editor" is in the header, after the site title (AppHeaderBrand.vue),
              and on wide screens the file too, in its middle (AppHeader.vue):
              here it's then only for screen readers. -->
         <h1 class="truncate font-mono text-sm text-muted lg:sr-only">
           {{ file }}.md
         </h1>
+        <EditorPaneHeader
+          v-if="czechChanges"
+          icon="i-lucide-pencil"
+          :title="languageName(file.split('/')[0]!, locale)"
+          :subtitle="t('editor.sourceSubtitle')"
+          class="lg:col-start-1 lg:row-start-1"
+        />
         <!-- The toolbar runs down the source's left side, the account at its foot. -->
-        <div class="flex min-h-0 gap-2 lg:col-start-1 lg:row-start-1">
+        <div :class="['flex min-h-0 gap-2 lg:col-start-1', paneRow]">
           <div class="flex shrink-0 flex-col justify-between gap-2">
             <markdown-toolbar
               ref="toolbar"
@@ -493,14 +497,32 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
             :ui="{ base: 'h-full resize-none font-mono text-sm leading-6' }"
           />
         </div>
-        <!-- In the preview's place: only hidden, as the scrolling follows it. -->
-        <!-- Outlined in the changes' colour (the toolbar button's), so it doesn't
-             pass for the preview: a border, as the header's background would
-             cover an inset ring. -->
-        <div v-if="showChanges && czechChanges" ref="changesPane" class="min-w-0 rounded-md border-2 border-warning/50 px-4 pb-3 max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
-          <EditorChanges v-bind="czechChanges" :translation="debounced" @preview="showChanges = false" />
+        <!-- The right pane's header: the preview, or the Czech changes. -->
+        <template v-if="czechChanges">
+          <EditorChangesHeader
+            v-if="showChanges"
+            v-bind="czechChanges"
+            class="max-lg:mt-4 lg:col-start-2 lg:row-start-1"
+            @preview="showChanges = false"
+          />
+          <EditorPaneHeader
+            v-else
+            icon="i-lucide-eye"
+            :title="t('editor.preview')"
+            :subtitle="t('editor.previewSubtitle')"
+            class="max-lg:mt-4 lg:col-start-2 lg:row-start-1"
+          >
+            <UButton icon="i-lucide-file-diff" :label="t('editor.changes')" :title="t('editor.showChanges')" color="neutral" variant="outline" size="xs" @click="showChanges = true" />
+          </EditorPaneHeader>
+        </template>
+        <!-- In the preview's place: only hidden, as the scrolling follows it.
+             Outlined in the changes' colour (the toolbar button's), so it
+             doesn't pass for the preview. Its text starts where the source's
+             does: the border and padding make the textarea's 6px. -->
+        <div v-if="showChanges && czechChanges" ref="changesPane" :class="['min-w-0 rounded-md border-2 border-warning/50 px-4 pt-1 pb-3 lg:col-start-2 lg:min-h-0 lg:overflow-y-auto', paneRow]">
+          <EditorChanges :before="czechChanges.before" :after="czechChanges.after" :translation="debounced" />
         </div>
-        <div v-show="!showChanges || !czechChanges" ref="previewPane" class="relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented max-lg:mt-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
+        <div v-show="!showChanges || !czechChanges" ref="previewPane" :class="['relative min-w-0 rounded-md px-4 py-2 ring ring-inset ring-accented lg:col-start-2 lg:min-h-0 lg:overflow-y-auto', paneRow, !czechChanges && 'max-lg:mt-4']">
           <!-- A translation that didn't exist yet (page.get.ts). -->
           <UBadge v-if="!data.sha" :label="t('editor.newFile')" color="warning" variant="subtle" class="absolute top-2 right-2" />
           <!-- The title and description, as the page's header shows them. Marked
