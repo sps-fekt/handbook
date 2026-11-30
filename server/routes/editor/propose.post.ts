@@ -1,7 +1,9 @@
 // Proposes edited pages: commits them to a new branch of the editor's fork and
 // opens a pull request from it against the site's branch, as GitHub's own "edit
-// this file" does. Always a fork, also for people who could push: the editor
-// makes no branches in the repository. Body: { files: [{ path, content, sha }], title },
+// this file" does, and named as it names them: the branch <login>-patch-<n>,
+// the commit "Update <file name>" unless they summed the change up. Always a
+// fork, also for people who could push: the editor makes no branches in the
+// repository. Body: { files: [{ path, content, sha }], title },
 // a page, or a Czech page and its translation (a commit each, in that order, so
 // the translation counts as up to date); no sha for a new file (a translation
 // that didn't exist, page.get.ts).
@@ -22,7 +24,7 @@ export default defineEventHandler(async (event) => {
   if (new Set(pages.map(({ file }) => file)).size !== pages.length) {
     throw createError({ statusCode: 400, statusMessage: 'A page twice' })
   }
-  const message = String(title || `Update ${pages[0]!.file}`).slice(0, 200)
+  const message = String(title || `Update ${pages[0]!.file.split('/').pop()}`).slice(0, 200)
   const repo = githubRepo()
   const base = targetBranch()
 
@@ -32,9 +34,12 @@ export default defineEventHandler(async (event) => {
     body: { default_branch_only: true },
   })
 
+  // The next <login>-patch-<n> the fork doesn't have (none yet in a new one).
+  const patches = await github<{ ref: string }[]>(token, `/repos/${fork.full_name}/git/matching-refs/heads/${login}-patch-`).catch(() => [])
+  const branch = `${login}-patch-${Math.max(0, ...patches.map(({ ref }) => Number(ref.match(/-patch-(\d+)$/)?.[1] ?? 0))) + 1}`
+
   // A new fork takes a few seconds to appear, hence the retries.
   const { object } = await github<{ object: { sha: string } }>(token, `/repos/${repo}/git/ref/heads/${base}`)
-  const branch = `edit/${login}-${Date.now().toString(36)}`
   await github(token, `/repos/${fork.full_name}/git/refs`, {
     method: 'POST',
     body: { ref: `refs/heads/${branch}`, sha: object.sha },
@@ -52,10 +57,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const proposed = `Proposed in the page editor by @${login}.`
   const pull = await github<{ html_url: string, number: number }>(token, `/repos/${repo}/pulls`, {
     method: 'POST',
-    body: { title: message, head: `${fork.owner.login}:${branch}`, base, body: proposed, maintainer_can_modify: true },
+    body: { title: message, head: `${fork.owner.login}:${branch}`, base, maintainer_can_modify: true },
   })
 
   // The site previews a fork's pull request once a maintainer adds the
@@ -66,7 +70,7 @@ export default defineEventHandler(async (event) => {
   const previews = pages.map(({ path }) => `[${path}](${site}/${path.split('/')[0]}/pr/${pull.number}?file=${path}.md)`)
   await github(token, `/repos/${repo}/pulls/${pull.number}`, {
     method: 'PATCH',
-    body: { body: `${proposed}\n\nPreview on the site, once labelled \`preview:enabled\`: ${previews.join(' · ')}` },
+    body: { body: `Preview on the site, once labelled \`preview:enabled\`: ${previews.join(' · ')}` },
   }).catch(() => {})
 
   return { url: pull.html_url, number: pull.number }

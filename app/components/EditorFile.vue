@@ -321,7 +321,8 @@ const { data: pull, error: proposeError, status, execute: propose } = useFetch('
       ...(companion.value ? [{ path: companion.value.file, content: companion.value.source, sha: companion.value.sha }] : []),
       ...(changed.value ? [{ path: file.value, content: source.value, sha: sha.value }] : []),
     ],
-    title: summary.value || `${t('editor.title')}: ${parsed.value.meta.title ?? file.value}`,
+    // Without one, GitHub's own: "Update <file name>" (propose.post.ts).
+    title: summary.value,
   })),
   immediate: false,
   watch: false,
